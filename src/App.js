@@ -1,23 +1,64 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import "./App.css";
 
-const words = [
-  "react",
-  "javascript",
-  "algorithm",
-  "developer",
-  "puzzle",
-  "mobile",
-  "gaming",
-  "function",
-  "object",
-  "array",
-  "frontend",
-  "keyboard",
-  "network",
-  "component",
-  "terminal"
-];
+const WORD_BANK = {
+  tech: [
+    "react",
+    "javascript",
+    "algorithm",
+    "developer",
+    "function",
+    "object",
+    "array",
+    "frontend",
+    "network",
+    "component",
+    "terminal"
+  ],
+  animals: [
+    "tiger",
+    "rabbit",
+    "dolphin",
+    "giraffe",
+    "penguin",
+    "elephant",
+    "leopard",
+    "sparrow",
+    "turtle",
+    "panther"
+  ],
+  countries: [
+    "canada",
+    "brazil",
+    "germany",
+    "japan",
+    "norway",
+    "mexico",
+    "italy",
+    "spain",
+    "sweden",
+    "india"
+  ],
+  sports: [
+    "cricket",
+    "football",
+    "tennis",
+    "hockey",
+    "boxing",
+    "cycling",
+    "running",
+    "baseball",
+    "rowing",
+    "kabaddi"
+  ]
+};
+
+const TOPIC_LABELS = {
+  tech: "Tech",
+  animals: "Animals",
+  countries: "Countries",
+  sports: "Sports"
+};
 
 const START_TIME = 45;
 const POINTS_PER_WIN = 10;
@@ -48,6 +89,7 @@ function scrambleWord(word) {
 }
 
 function App() {
+  const [selectedTopic, setSelectedTopic] = useState("tech");
   const [currentWord, setCurrentWord] = useState("");
   const [scrambled, setScrambled] = useState("");
   const [input, setInput] = useState("");
@@ -64,13 +106,15 @@ function App() {
   const [isGameOver, setIsGameOver] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(false);
 
+  const topicWords = useMemo(() => WORD_BANK[selectedTopic] || WORD_BANK.tech, [selectedTopic]);
+
   const pickWord = useCallback(() => {
-    const random = words[Math.floor(Math.random() * words.length)];
+    const random = topicWords[Math.floor(Math.random() * topicWords.length)];
     setCurrentWord(random);
     setScrambled(scrambleWord(random));
     setInput("");
     setHintText("");
-  }, []);
+  }, [topicWords]);
 
   useEffect(() => {
     pickWord();
@@ -180,6 +224,24 @@ function App() {
     pickWord();
   };
 
+  const changeTopic = (topicKey) => {
+    if (topicKey === selectedTopic) {
+      return;
+    }
+
+    setSelectedTopic(topicKey);
+    setScore(0);
+    setLevel(1);
+    setStreak(0);
+    setBestStreak(0);
+    setTimeLeft(START_TIME);
+    setInput("");
+    setHintText("");
+    setIsPaused(false);
+    setIsGameOver(false);
+    setMessage(`Topic changed to ${TOPIC_LABELS[topicKey]}. New round started.`);
+  };
+
   return (
     <div className={`app ${isDarkMode ? "dark" : "light"}`}>
       <div className="card">
@@ -191,6 +253,21 @@ function App() {
           >
             {isDarkMode ? "Light Mode" : "Dark Mode"}
           </button>
+        </div>
+
+        <div className="topics-row">
+          <span className="topics-label">Topic:</span>
+          <div className="topics-buttons">
+            {Object.keys(WORD_BANK).map((topicKey) => (
+              <button
+                key={topicKey}
+                className={`topic-btn ${selectedTopic === topicKey ? "active" : ""}`}
+                onClick={() => changeTopic(topicKey)}
+              >
+                {TOPIC_LABELS[topicKey]}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="stats-grid">
@@ -251,7 +328,11 @@ function App() {
           <button className="secondary" onClick={reshuffleWord} disabled={isGameOver || isPaused}>
             Reshuffle
           </button>
-          <button className="secondary" onClick={() => setIsPaused((prevPause) => !prevPause)} disabled={isGameOver}>
+          <button
+            className="secondary"
+            onClick={() => setIsPaused((prevPause) => !prevPause)}
+            disabled={isGameOver}
+          >
             {isPaused ? "Resume" : "Pause"}
           </button>
           <button className="danger" onClick={restartGame}>

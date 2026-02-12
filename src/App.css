@@ -112,6 +112,41 @@ h1 {
   color: var(--text-soft);
 }
 
+.topics-row {
+  margin-top: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.topics-label {
+  color: var(--text-soft);
+  font-weight: 600;
+}
+
+.topics-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.topic-btn {
+  background: var(--secondary-bg);
+  color: var(--text-main);
+  border: 1px solid transparent;
+  padding: 8px 12px;
+}
+
+.topic-btn:hover {
+  background: var(--secondary-hover);
+}
+
+.topic-btn.active {
+  background: rgba(255, 111, 60, 0.18);
+  border-color: rgba(255, 111, 60, 0.4);
+}
+
 .scramble-box {
   margin-top: 18px;
   border-radius: 18px;
