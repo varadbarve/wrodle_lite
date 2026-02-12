@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState, useEffect } from "react";
 import "./App.css";
 
 const WORD_BANK = {
@@ -64,11 +64,33 @@ const START_TIME = 45;
 const POINTS_PER_WIN = 10;
 const HINT_PENALTY = 2;
 const SKIP_PENALTY = 5;
+const HIGH_SCORE_KEY = "word-scramble-high-score";
+const TOPIC_HIGH_SCORE_KEY = "word-scramble-topic-high-scores";
+
+function loadHighScore() {
+  const savedScore = Number(localStorage.getItem(HIGH_SCORE_KEY));
+  return Number.isFinite(savedScore) && savedScore > 0 ? savedScore : 0;
+}
+
+function loadTopicHighScores() {
+  const raw = localStorage.getItem(TOPIC_HIGH_SCORE_KEY);
+
+  if (!raw) {
+    return {};
+  }
+
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
 
 function shuffleWord(word) {
   const arr = word.split("");
 
-  for (let i = arr.length - 1; i > 0; i--) {
+  for (let i = arr.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1));
     [arr[i], arr[j]] = [arr[j], arr[i]];
   }
@@ -89,6 +111,7 @@ function scrambleWord(word) {
 }
 
 function App() {
+  const [gameStage, setGameStage] = useState("menu");
   const [selectedTopic, setSelectedTopic] = useState("tech");
   const [currentWord, setCurrentWord] = useState("");
   const [scrambled, setScrambled] = useState("");
@@ -101,12 +124,14 @@ function App() {
   const [streak, setStreak] = useState(0);
   const [bestStreak, setBestStreak] = useState(0);
   const [timeLeft, setTimeLeft] = useState(START_TIME);
+  const [highScore, setHighScore] = useState(loadHighScore);
+  const [topicHighScores, setTopicHighScores] = useState(loadTopicHighScores);
 
   const [isPaused, setIsPaused] = useState(false);
-  const [isGameOver, setIsGameOver] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(false);
 
   const topicWords = useMemo(() => WORD_BANK[selectedTopic] || WORD_BANK.tech, [selectedTopic]);
+  const currentTopicBest = topicHighScores[selectedTopic] || 0;
 
   const pickWord = useCallback(() => {
     const random = topicWords[Math.floor(Math.random() * topicWords.length)];
@@ -116,18 +141,48 @@ function App() {
     setHintText("");
   }, [topicWords]);
 
-  useEffect(() => {
-    pickWord();
-  }, [pickWord]);
+  const resetRunState = useCallback(() => {
+    setScore(0);
+    setLevel(1);
+    setStreak(0);
+    setBestStreak(0);
+    setTimeLeft(START_TIME);
+    setInput("");
+    setHintText("");
+    setIsPaused(false);
+  }, []);
+
+  const updateHighScores = useCallback((candidateScore, topicKey) => {
+    setHighScore((prevHigh) => {
+      if (candidateScore > prevHigh) {
+        localStorage.setItem(HIGH_SCORE_KEY, String(candidateScore));
+        return candidateScore;
+      }
+
+      return prevHigh;
+    });
+
+    setTopicHighScores((prevScores) => {
+      const previousTopicBest = prevScores[topicKey] || 0;
+
+      if (candidateScore <= previousTopicBest) {
+        return prevScores;
+      }
+
+      const nextScores = { ...prevScores, [topicKey]: candidateScore };
+      localStorage.setItem(TOPIC_HIGH_SCORE_KEY, JSON.stringify(nextScores));
+      return nextScores;
+    });
+  }, []);
 
   useEffect(() => {
-    if (isGameOver || isPaused) {
+    if (gameStage !== "playing" || isPaused) {
       return;
     }
 
     if (timeLeft <= 0) {
-      setIsGameOver(true);
-      setMessage("Time is up. Hit restart to play again.");
+      setGameStage("gameover");
+      setMessage("Time is up. You can replay or return to menu.");
       return;
     }
 
@@ -136,10 +191,38 @@ function App() {
     }, 1000);
 
     return () => clearTimeout(timer);
-  }, [timeLeft, isGameOver, isPaused]);
+  }, [timeLeft, gameStage, isPaused]);
+
+  useEffect(() => {
+    if (gameStage === "playing" && !currentWord) {
+      pickWord();
+    }
+  }, [gameStage, currentWord, pickWord]);
+
+  const startGame = () => {
+    resetRunState();
+    setGameStage("playing");
+    setMessage(`Topic: ${TOPIC_LABELS[selectedTopic]}. Good luck.`);
+    pickWord();
+  };
+
+  const restartGame = () => {
+    resetRunState();
+    setGameStage("playing");
+    setMessage("Fresh round started. Good luck.");
+    pickWord();
+  };
+
+  const goToMenu = () => {
+    resetRunState();
+    setCurrentWord("");
+    setScrambled("");
+    setGameStage("menu");
+    setMessage("Choose a topic and start a new run.");
+  };
 
   const checkAnswer = () => {
-    if (isGameOver) {
+    if (gameStage !== "playing" || isPaused) {
       return;
     }
 
@@ -151,7 +234,12 @@ function App() {
     }
 
     if (normalizedInput === currentWord) {
-      setScore((prevScore) => prevScore + POINTS_PER_WIN);
+      setScore((prevScore) => {
+        const nextScore = prevScore + POINTS_PER_WIN;
+        updateHighScores(nextScore, selectedTopic);
+        return nextScore;
+      });
+
       setLevel((prevLevel) => prevLevel + 1);
       setTimeLeft((prevTime) => Math.min(prevTime + 2, 99));
       setMessage("Correct! +10 points and +2s.");
@@ -169,7 +257,7 @@ function App() {
   };
 
   const showHint = () => {
-    if (isGameOver) {
+    if (gameStage !== "playing" || isPaused) {
       return;
     }
 
@@ -191,7 +279,7 @@ function App() {
   };
 
   const skipWord = () => {
-    if (isGameOver) {
+    if (gameStage !== "playing" || isPaused) {
       return;
     }
 
@@ -202,26 +290,12 @@ function App() {
   };
 
   const reshuffleWord = () => {
-    if (isGameOver) {
+    if (gameStage !== "playing" || isPaused) {
       return;
     }
 
     setScrambled(scrambleWord(currentWord));
     setMessage("Word reshuffled.");
-  };
-
-  const restartGame = () => {
-    setScore(0);
-    setLevel(1);
-    setStreak(0);
-    setBestStreak(0);
-    setTimeLeft(START_TIME);
-    setInput("");
-    setHintText("");
-    setIsPaused(false);
-    setIsGameOver(false);
-    setMessage("Fresh round started. Good luck.");
-    pickWord();
   };
 
   const changeTopic = (topicKey) => {
@@ -230,16 +304,15 @@ function App() {
     }
 
     setSelectedTopic(topicKey);
-    setScore(0);
-    setLevel(1);
-    setStreak(0);
-    setBestStreak(0);
-    setTimeLeft(START_TIME);
-    setInput("");
-    setHintText("");
-    setIsPaused(false);
-    setIsGameOver(false);
-    setMessage(`Topic changed to ${TOPIC_LABELS[topicKey]}. New round started.`);
+
+    if (gameStage !== "playing") {
+      return;
+    }
+
+    resetRunState();
+    setMessage(`Topic changed to ${TOPIC_LABELS[topicKey]}. New run started.`);
+    setCurrentWord("");
+    setScrambled("");
   };
 
   return (
@@ -247,105 +320,168 @@ function App() {
       <div className="card">
         <div className="top-row">
           <h1>Word Scramble</h1>
-          <button
-            className="ghost-btn"
-            onClick={() => setIsDarkMode((prevMode) => !prevMode)}
-          >
+          <button className="ghost-btn" onClick={() => setIsDarkMode((prevMode) => !prevMode)}>
             {isDarkMode ? "Light Mode" : "Dark Mode"}
           </button>
         </div>
 
-        <div className="topics-row">
-          <span className="topics-label">Topic:</span>
-          <div className="topics-buttons">
-            {Object.keys(WORD_BANK).map((topicKey) => (
-              <button
-                key={topicKey}
-                className={`topic-btn ${selectedTopic === topicKey ? "active" : ""}`}
-                onClick={() => changeTopic(topicKey)}
-              >
-                {TOPIC_LABELS[topicKey]}
+        {gameStage === "menu" && (
+          <div className="menu-panel">
+            <p className="menu-subtitle">Pick a topic, then start your run.</p>
+
+            <div className="topics-row">
+              <span className="topics-label">Topic:</span>
+              <div className="topics-buttons">
+                {Object.keys(WORD_BANK).map((topicKey) => (
+                  <button
+                    key={topicKey}
+                    className={`topic-btn ${selectedTopic === topicKey ? "active" : ""}`}
+                    onClick={() => changeTopic(topicKey)}
+                  >
+                    {TOPIC_LABELS[topicKey]}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="highscore-row">
+              <div className="highscore-card">
+                <span>Overall High Score</span>
+                <strong>{highScore}</strong>
+              </div>
+              <div className="highscore-card">
+                <span>{TOPIC_LABELS[selectedTopic]} Best</span>
+                <strong>{currentTopicBest}</strong>
+              </div>
+            </div>
+
+            <div className="menu-actions">
+              <button className="start-btn" onClick={startGame}>
+                Start Game
               </button>
-            ))}
+            </div>
           </div>
-        </div>
+        )}
 
-        <div className="stats-grid">
-          <div className="stat">
-            <span>Level</span>
-            <strong>{level}</strong>
-          </div>
-          <div className="stat">
-            <span>Score</span>
-            <strong>{score}</strong>
-          </div>
-          <div className="stat">
-            <span>Streak</span>
-            <strong>{streak}</strong>
-          </div>
-          <div className="stat">
-            <span>Best</span>
-            <strong>{bestStreak}</strong>
-          </div>
-          <div className="stat">
-            <span>Time</span>
-            <strong>{timeLeft}s</strong>
-          </div>
-        </div>
+        {gameStage !== "menu" && (
+          <>
+            <div className="topics-row">
+              <span className="topics-label">Topic:</span>
+              <div className="topics-buttons">
+                {Object.keys(WORD_BANK).map((topicKey) => (
+                  <button
+                    key={topicKey}
+                    className={`topic-btn ${selectedTopic === topicKey ? "active" : ""}`}
+                    onClick={() => changeTopic(topicKey)}
+                  >
+                    {TOPIC_LABELS[topicKey]}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-        <p className="message">{message}</p>
+            <div className="stats-grid">
+              <div className="stat">
+                <span>Level</span>
+                <strong>{level}</strong>
+              </div>
+              <div className="stat">
+                <span>Score</span>
+                <strong>{score}</strong>
+              </div>
+              <div className="stat">
+                <span>High</span>
+                <strong>{highScore}</strong>
+              </div>
+              <div className="stat">
+                <span>Streak</span>
+                <strong>{streak}</strong>
+              </div>
+              <div className="stat">
+                <span>Best</span>
+                <strong>{bestStreak}</strong>
+              </div>
+              <div className="stat">
+                <span>Time</span>
+                <strong>{timeLeft}s</strong>
+              </div>
+            </div>
 
-        <div className="scramble-box">{scrambled}</div>
+            <p className="message">{message}</p>
 
-        {hintText && <p className="hint">Hint: {hintText}</p>}
+            <div className="scramble-box">{scrambled}</div>
 
-        <form
-          className="answer-row"
-          onSubmit={(event) => {
-            event.preventDefault();
-            checkAnswer();
-          }}
-        >
-          <input
-            type="text"
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            placeholder="Type your answer"
-            disabled={isGameOver || isPaused}
-          />
-          <button type="submit" disabled={isGameOver || isPaused}>
-            Submit
-          </button>
-        </form>
+            {hintText && <p className="hint">Hint: {hintText}</p>}
 
-        <div className="actions">
-          <button className="secondary" onClick={showHint} disabled={isGameOver || isPaused}>
-            Hint (-2)
-          </button>
-          <button className="secondary" onClick={skipWord} disabled={isGameOver || isPaused}>
-            Skip (-5)
-          </button>
-          <button className="secondary" onClick={reshuffleWord} disabled={isGameOver || isPaused}>
-            Reshuffle
-          </button>
-          <button
-            className="secondary"
-            onClick={() => setIsPaused((prevPause) => !prevPause)}
-            disabled={isGameOver}
-          >
-            {isPaused ? "Resume" : "Pause"}
-          </button>
-          <button className="danger" onClick={restartGame}>
-            Restart
-          </button>
-        </div>
+            <form
+              className="answer-row"
+              onSubmit={(event) => {
+                event.preventDefault();
+                checkAnswer();
+              }}
+            >
+              <input
+                type="text"
+                value={input}
+                onChange={(event) => setInput(event.target.value)}
+                placeholder="Type your answer"
+                disabled={gameStage !== "playing" || isPaused}
+              />
+              <button type="submit" disabled={gameStage !== "playing" || isPaused}>
+                Submit
+              </button>
+            </form>
 
-        {isGameOver && (
-          <div className="game-over">
-            <h2>Game Over</h2>
-            <p>Final Score: {score}</p>
-            <button onClick={restartGame}>Play Again</button>
-          </div>
+            <div className="actions">
+              <button
+                className="secondary"
+                onClick={showHint}
+                disabled={gameStage !== "playing" || isPaused}
+              >
+                Hint (-2)
+              </button>
+              <button
+                className="secondary"
+                onClick={skipWord}
+                disabled={gameStage !== "playing" || isPaused}
+              >
+                Skip (-5)
+              </button>
+              <button
+                className="secondary"
+                onClick={reshuffleWord}
+                disabled={gameStage !== "playing" || isPaused}
+              >
+                Reshuffle
+              </button>
+              <button
+                className="secondary"
+                onClick={() => setIsPaused((prevPause) => !prevPause)}
+                disabled={gameStage !== "playing"}
+              >
+                {isPaused ? "Resume" : "Pause"}
+              </button>
+              <button className="secondary" onClick={goToMenu}>
+                Menu
+              </button>
+              <button className="danger" onClick={restartGame}>
+                Restart
+              </button>
+            </div>
+
+            {gameStage === "gameover" && (
+              <div className="game-over">
+                <h2>Game Over</h2>
+                <p>Final Score: {score}</p>
+                <p>Overall High Score: {highScore}</p>
+                <p>{TOPIC_LABELS[selectedTopic]} Best: {currentTopicBest}</p>
+                <div className="game-over-actions">
+                  <button onClick={restartGame}>Play Again</button>
+                  <button className="secondary" onClick={goToMenu}>Main Menu</button>
+                </div>
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>

@@ -80,7 +80,7 @@ h1 {
 .stats-grid {
   margin-top: 20px;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -110,6 +110,61 @@ h1 {
 .message {
   margin: 18px 0 0;
   color: var(--text-soft);
+}
+
+.menu-panel {
+  margin-top: 12px;
+}
+
+.menu-subtitle {
+  margin: 0;
+  color: var(--text-soft);
+}
+
+.highscore-row {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.highscore-card {
+  background: rgba(255, 255, 255, 0.38);
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  padding: 12px;
+  text-align: center;
+}
+
+.app.dark .highscore-card {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.highscore-card span {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--text-soft);
+  margin-bottom: 6px;
+}
+
+.highscore-card strong {
+  font-size: 1.35rem;
+}
+
+.menu-actions {
+  margin-top: 16px;
+}
+
+.start-btn {
+  width: 100%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 1rem;
+  padding: 12px 14px;
+}
+
+.start-btn:hover {
+  background: var(--accent-hover);
 }
 
 .topics-row {
@@ -270,6 +325,12 @@ button:disabled {
   color: #fff;
 }
 
+.game-over-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 @media (max-width: 720px) {
   .card {
     padding: 20px;
@@ -283,6 +344,10 @@ button:disabled {
 
   .stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .highscore-row {
+    grid-template-columns: 1fr;
   }
 
   .answer-row {
